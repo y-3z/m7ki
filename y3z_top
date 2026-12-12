@@ -1,6 +1,6 @@
 -- ==========================================
--- y3z Hub - اختيار أولاً ثم المفتاح (نسخة مصححة)
--- السرقة والانتقال مطابقة لـ Delta Mobile
+-- y3z Hub - نسخة نهائية
+-- زر تخفيف آلاق قوي + ضغط فوري لاختراق الصراف
 -- ==========================================
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -201,10 +201,104 @@ local ApproachAtmKeywords = {
 }
 
 -- ==========================================
--- النسخة المحسنة (Enhanced) - كما هي، مطابقة Delta + سيارات
+-- دالة تخفيف الآلاق (تدعم 100% أو 120%)
+-- ==========================================
+local function createLagReduction(Workspace, level)
+    level = level or 100
+    local lagReduced = false
+    local saved = {}
+    local savedShadows
+    local function toggleLagReduction()
+        lagReduced = not lagReduced
+        local Lighting = game:GetService("Lighting")
+        if lagReduced then
+            pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                pcall(function()
+                    if obj:IsA("ParticleEmitter") then
+                        if obj.Enabled then
+                            saved[obj] = saved[obj] or {}
+                            saved[obj].enabled = true
+                            saved[obj].rate = obj.Rate
+                            obj.Enabled = false
+                            if level >= 120 then obj.Rate = 0 end
+                        end
+                    elseif obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Trail") or obj:IsA("Beam") then
+                        if obj.Enabled then
+                            saved[obj] = saved[obj] or {}
+                            saved[obj].enabled = true
+                            obj.Enabled = false
+                        end
+                    elseif obj:IsA("BasePart") and obj.CastShadow then
+                        saved[obj] = saved[obj] or {}
+                        saved[obj].shadow = true
+                        obj.CastShadow = false
+                    elseif obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
+                        if obj.Enabled then
+                            saved[obj] = saved[obj] or {}
+                            saved[obj].enabled = true
+                            obj.Enabled = false
+                        end
+                    elseif level >= 120 and obj:IsA("Sound") and obj.Playing then
+                        saved[obj] = saved[obj] or {}
+                        saved[obj].volume = obj.Volume
+                        saved[obj].playing = true
+                        obj.Volume = 0
+                        obj.Playing = false
+                    end
+                end)
+            end
+            for _, obj in ipairs(Lighting:GetChildren()) do
+                pcall(function()
+                    if (obj:IsA("BloomEffect") or obj:IsA("BlurEffect") or obj:IsA("ColorCorrectionEffect")
+                       or obj:IsA("SunRaysEffect") or obj:IsA("DepthOfFieldEffect")) and obj.Enabled then
+                        saved[obj] = saved[obj] or {}
+                        saved[obj].enabled = true
+                        obj.Enabled = false
+                    end
+                end)
+            end
+            if level >= 120 then
+                pcall(function()
+                    savedShadows = Lighting.GlobalShadows
+                    Lighting.GlobalShadows = false
+                end)
+            end
+        else
+            pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level10 end)
+            for obj, data in pairs(saved) do
+                pcall(function()
+                    if obj and obj.Parent then
+                        if data.enabled ~= nil then obj.Enabled = true end
+                        if data.rate ~= nil then obj.Rate = data.rate end
+                        if data.shadow ~= nil then obj.CastShadow = true end
+                        if data.volume ~= nil then obj.Volume = data.volume end
+                        if data.playing then obj.Playing = true end
+                    end
+                end)
+            end
+            if savedShadows ~= nil then
+                pcall(function() Lighting.GlobalShadows = savedShadows end)
+                savedShadows = nil
+            end
+            saved = {}
+        end
+        return lagReduced
+    end
+    return toggleLagReduction
+end
+
+-- ==========================================
+-- النسخة المحسنة (Enhanced)
 -- ==========================================
 function loadEnhancedScript()
-    local State = {AutoRun=false, AutoWashEnabled=true, WaitAtShopSeconds=2.5, MaxWashWaitSeconds=60, WashStaySeconds=4, TamperCooldownSeconds=45, ScanCacheSeconds=4, DifficultyChoice="خبير", DebugPrint=false}
+    local toggleLagReduction = createLagReduction(Workspace, 100)
+    local State = {
+        AutoRun=false, AutoWashEnabled=true, WashEveryAtms=3,
+        WaitAtShopSeconds=2.5, MaxWashWaitSeconds=60, WashStaySeconds=4,
+        TamperCooldownSeconds=45, ScanCacheSeconds=4,
+        DifficultyChoice="خبير", DebugPrint=false
+    }
     local CarConfig = {turboInterval=0.25, turboMode="medium", turboPower=125, tiltAngle=35, tiltSide=-1, uiScale=1, carSpeed=150}
     local TurboPresets = {weak=70, medium=125, strong=195}
     local autoTurboOn, autoTurboTimer = false, 0
@@ -324,7 +418,7 @@ function loadEnhancedScript()
     local lastClickedTimes, tamperedAtms = {}, {}
     local lastScanClock = 0
     local cachedScanData = {shopParts={}, atmParts={}, washParts={}, remotes={}}
-    local lastScanSummary, userHidden = "", false
+    local userHidden = false
 
     startNameHideLoop(function() return userHidden end)
 
@@ -558,7 +652,7 @@ function loadEnhancedScript()
         for _, it in ipairs(f) do
             if lookup[it.code] and isVisibleInHierarchy(it.obj) and isSafeScreenPoint(it.x, it.y) then
                 local last = lastClickedTimes[it.obj] or 0
-                if (now-last) > 0.1 then
+                if (now-last) > 0.01 then
                     lastClickedTimes[it.obj] = now
                     triggerButtonSafe(it.obj)
                     clicked = true
@@ -718,7 +812,7 @@ function loadEnhancedScript()
         plus.BackgroundColor3 = Color3.fromRGB(45,45,55) plus.Text = "+"
         plus.TextColor3 = Color3.fromRGB(255,255,255) plus.Font = Enum.Font.GothamBold plus.TextSize = 14 plus.Parent = parent
         Instance.new("UICorner", plus).CornerRadius = UDim.new(0,5)
-        local minus = Instance.new("TextButton")
+        local minus = Instance.new("TextButton", parent)
         minus.Size = UDim2.new(0,20,0,20) minus.Position = UDim2.new(1,-75,0,5)
         minus.BackgroundColor3 = Color3.fromRGB(45,45,55) minus.Text = "-"
         minus.TextColor3 = Color3.fromRGB(255,255,255) minus.Font = Enum.Font.GothamBold minus.TextSize = 14 minus.Parent = parent
@@ -740,7 +834,7 @@ function loadEnhancedScript()
         local gui = Instance.new("ScreenGui")
         gui.Name = "y3z_Hub" gui.ResetOnSpawn = false gui.Parent = pg
         local main = Instance.new("Frame")
-        main.Size = UDim2.new(0,236,0,232) main.Position = UDim2.new(0.03,0,0.2,0)
+        main.Size = UDim2.new(0,236,0,268) main.Position = UDim2.new(0.03,0,0.2,0)
         main.BackgroundColor3 = Color3.fromRGB(16,16,20) main.BorderSizePixel = 0
         main.Active = true main.Draggable = true main.Parent = gui
         local mainScale = Instance.new("UIScale", main) mainScale.Scale = 1
@@ -836,7 +930,7 @@ function loadEnhancedScript()
             else toggleBtn.BackgroundColor3 = Color3.fromRGB(48,48,60) toggleBtn.Text = "تشغيل : مطفي" setAtmFreeze(false) end
         end
         local function refreshW()
-            if State.AutoWashEnabled then washBtn.BackgroundColor3 = Color3.fromRGB(38,110,175) washBtn.Text = "غسل تلقائي"
+            if State.AutoWashEnabled then washBtn.BackgroundColor3 = Color3.fromRGB(38,110,175) washBtn.Text = "غسل تلقائي (كل "..State.WashEveryAtms..")"
             else washBtn.BackgroundColor3 = Color3.fromRGB(52,52,65) washBtn.Text = "غسل : معطل" end
         end
         refreshT() refreshW()
@@ -861,6 +955,23 @@ function loadEnhancedScript()
             end)
         end)
         close.MouseButton1Click:Connect(function() State.AutoRun = false setAtmFreeze(false) gui:Destroy() end)
+
+        -- ✅ زر تخفيف الآلاق
+        local lagBtn = Instance.new("TextButton", main)
+        lagBtn.Size = UDim2.new(1,-16,0,28) lagBtn.Position = UDim2.new(0,8,0,232)
+        lagBtn.BackgroundColor3 = Color3.fromRGB(120,60,180) lagBtn.Font = Enum.Font.GothamBold
+        lagBtn.Text = "تخفيف آلاق" lagBtn.TextColor3 = Color3.fromRGB(255,255,255) lagBtn.TextSize = 12
+        Instance.new("UICorner", lagBtn).CornerRadius = UDim.new(0,7)
+        lagBtn.MouseButton1Click:Connect(function()
+            local active = toggleLagReduction()
+            if active then
+                lagBtn.BackgroundColor3 = Color3.fromRGB(32,130,72)
+                lagBtn.Text = "تخفيف آلاق ✓"
+            else
+                lagBtn.BackgroundColor3 = Color3.fromRGB(120,60,180)
+                lagBtn.Text = "تخفيف آلاق"
+            end
+        end)
 
         -- Turbo
         local TW = Instance.new("Frame", gui)
@@ -1062,7 +1173,7 @@ function loadEnhancedScript()
     end
     createY3zGui()
     task.spawn(function()
-        while true do if State.AutoRun then pcall(handleAtmHackTick) end rWait(0.08,0.15) end
+        while true do if State.AutoRun then pcall(handleAtmHackTick) end rWait(0.02,0.05) end
     end)
 
     local function doBuyStep(scanData)
@@ -1094,71 +1205,63 @@ function loadEnhancedScript()
         setAtmFreeze(false)
         local wash = scanData.washParts[1]
         if not wash or not wash.Parent then log("ما فيه مغسلة") return false end
-        local pre = getTextGuiElements()
-        local moneyBefore = getCurrentMoneyBalance(pre)
-        local hadDirty = hasDirtyMoneyGui(pre)
         log("الانتقال للمغسلة...")
         tpNearPart(wash, Vector3.new(0,3,3.2))
         isWashing = true
         local r,h = getRoot()
         if r then r.Anchored = true r.AssemblyLinearVelocity = Vector3.zero end
         if h then h.WalkSpeed = 0 end
-        local elapsed, done = 0, false
-        
-        local WashTextKeywords = {"غسيل الأموال", "غسيل اموال", "غسل الأموال", "غسل الاموال", "غسيل"}
+        local elapsed, noDirtyCount, fullyWashed = 0, 0, false
         
         while elapsed < State.MaxWashWaitSeconds do
             if not State.AutoRun or isAtmHackUiOpen() then break end
             if r then r.Anchored = true end
             
-            -- الضغط باستمرار على زر التفاعل
             pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
             interactNear(wash)
-            rWait(0.7,0.9) elapsed += 0.8
+            rWait(0.35, 0.55)
+            elapsed += 0.5
             pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
             
             local it = getTextGuiElements()
-            if hasNoDirtyMoneyWarning(it) then
+            local noDirty = not hasDirtyMoneyGui(it)
+            local noDirtyWarn = hasNoDirtyMoneyWarning(it)
+            
+            if noDirty or noDirtyWarn then
                 noDirtyCount += 1
-                if noDirtyCount >= 2 then log("ما عندك أموال قذرة") break end
-            else noDirtyCount = 0 end
-            local moneyNow = getCurrentMoneyBalance(it)
-            local moneyAdded = moneyNow > moneyBefore
-            local noDirtyNow = not hasDirtyMoneyGui(it)
-            local washSuccessMsg = hasWashSuccessGui(it)
-
-            -- التحقق من وجود البرومبت أو النص على الشاشة
-            local isPromptActive = false
-            for _, d in ipairs(wash:GetDescendants()) do
-                if d:IsA("ProximityPrompt") and d.Enabled then isPromptActive = true break end
-            end
-            if not isPromptActive and wash.Parent then
-                for _, d in ipairs(wash.Parent:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and d.Enabled then isPromptActive = true break end
+                if noDirtyCount >= 2 then
+                    fullyWashed = true
+                    log("✓ تم غسل كل الأموال")
+                    break
                 end
+            else
+                noDirtyCount = 0
             end
-            
-            local isWashUiVisible = hasKeywordInItems(it, WashTextKeywords)
-            
-            -- لا ينتهي الغسل إلا إذا اختفى الزر (البرومبت) والنص وتمت إضافة الفلوس
-            if elapsed >= State.WashStaySeconds and not isPromptActive and not isWashUiVisible then
-                if moneyAdded or (hadDirty and noDirtyNow and washSuccessMsg) then
-                    done = true log("تم الغسيل!") break
-                end
-            end
+            rWait(0.35, 0.55)
+            elapsed += 0.5
         end
+        
         if r then r.Anchored = false end
         if h then h.WalkSpeed = 16 end
         isWashing = false
-        if done then clearTamperedList() hackedAtmsCount = 0 forceWashNow = false return true
-        else log("ما تم الغسيل خلال الوقت المحدد") forceWashNow = false return false end
+        
+        if fullyWashed then
+            clearTamperedList()
+            hackedAtmsCount = 0
+            forceWashNow = false
+            return true
+        else
+            log("لم يكتمل الغسل خلال الوقت المحدد")
+            return false
+        end
     end
     local function shouldWashNow(t)
         if forceWashNow then return true end
         if not State.AutoWashEnabled then return false end
-        if hasDirtyMoneyGui(t) then return true end
+        if hackedAtmsCount >= State.WashEveryAtms then return true end
         return false
     end
+    -- ✅ تعديل: ضغط فوري على أزرار الاختراق
     local function tryHackAcrossAllAtms(scanData)
         if isAtmHackUiOpen() or isHacking or isWashing then setAtmFreeze(true) return false end
         local t = getTextGuiElements()
@@ -1188,37 +1291,40 @@ function loadEnhancedScript()
                     if hasNeedToolWarning(it) then
                         toolReadyFlag = false
                         log("تحتاج أداة -> شراء")
-                        doBuyStep(scanData) equipRobberyTool() rWait(1,1.5)
+                        doBuyStep(scanData) equipRobberyTool() rWait(0.5,0.8)
                         start = tick()
                     elseif isAtmTamperedGui(it) or isAtmRobbedGui(it) then
                         log("تم العبث -> تخطي") markAtmTampered(atm) break
-                    elseif hasDirtyMoneyGui(it) then
-                        log("أموال قذرة -> غسيل") return true
                     elseif hasApproachAtmWarning(it) then
                         log("اقترب من الصرافة -> إعادة اقتراب")
                         tpNearPart(atm, Vector3.new(0,3,2.5))
-                        interactNear(atm) rWait(0.4,0.6)
-                    else interactNear(atm) rWait(0.5,0.7) end
+                        interactNear(atm) rWait(0.15,0.25)
+                    else interactNear(atm) rWait(0.15,0.25) end
                 end
                 if uiOpened then
                     log("فتحت الصرافة -> اختراق")
                     isHacking = true currentHackAtm = atm lastHackSeen = tick() setAtmFreeze(true)
-                    local st = tick() local tD = false local cT = 0
+                    pcall(handleAtmHackTick)
+                    local st = tick() local tD = false local closedSince = nil
                     while isHacking and (tick()-st) < 30 do
+                        pcall(handleAtmHackTick)
                         local live = getTextGuiElements()
                         local open = isAtmHackUiOpen(live)
-                        if not open then cT += 0.2 if cT >= 1.5 then break end
+                        if not open then
+                            if not closedSince then closedSince = tick() end
+                            if (tick() - closedSince) >= 1.5 then break end
                         else
-                            cT = 0 lastHackSeen = tick()
+                            closedSince = nil
+                            lastHackSeen = tick()
                             if hasNeedToolWarning(live) then toolReadyFlag = false end
                             if isAtmTamperedGui(live) or isAtmRobbedGui(live) then markAtmTampered(atm) tD = true break end
                         end
                         local r = getRoot()
                         if r and currentHackAtm then r.CFrame = currentHackAtm.CFrame + Vector3.new(0,3,2.5) r.Anchored = true end
-                        rWait(0.2,0.25)
+                        rWait(0.03, 0.06)
                     end
                     isHacking = false currentHackAtm = nil setAtmFreeze(false)
-                    if not tD then hackedAtmsCount += 1 log("تم الاختراق!") end
+                    if not tD then hackedAtmsCount += 1 log("تم الاختراق! العدد: "..hackedAtmsCount.."/"..State.WashEveryAtms) end
                     if shouldWashNow(getTextGuiElements()) then return true end
                 else log("ما فتحت الواجهة -> تخطي") markAtmTampered(atm) end
             end
@@ -1235,32 +1341,42 @@ function loadEnhancedScript()
                     local scan = scanWorldTargets(false)
                     local t = getTextGuiElements()
                     if shouldWashNow(t) then
-                        while State.AutoRun and shouldWashNow(getTextGuiElements()) do
-                            local w = doWashStep(scan)
-                            if w then break end
-                            if not hasDirtyMoneyGui(getTextGuiElements()) then break end
-                            rWait(0.7,0.9)
+                        local washStart = tick()
+                        while State.AutoRun and (tick() - washStart) < 180 do
+                            if not shouldWashNow(getTextGuiElements()) then break end
+                            doWashStep(scan)
+                            rWait(0.5,0.7)
+                        end
+                        if State.AutoRun and (tick() - washStart) >= 180 then
+                            log("انتهت مدة الغسل - إعادة تعيين")
+                            forceWashNow = false
+                            hackedAtmsCount = 0
                         end
                     elseif hasApproachAtmWarning(t) then
                         log("اقترب من الصرافة (رئيسي) -> التوجه للصرافات")
                         tryHackAcrossAllAtms(scan)
                     elseif hasNeedToolWarning(t) then
                         toolReadyFlag = false
-                        if hasDirtyMoneyGui(t) then log("غسيل قبل الشراء") doWashStep(scan) end
+                        if hasDirtyMoneyGui(t) and State.AutoWashEnabled then doWashStep(scan) end
                         doBuyStep(scan)
                         tryHackAcrossAllAtms(scan)
                     else
                         if not isToolReadyForAtms(t) then
-                            if hasDirtyMoneyGui(t) then log("غسيل قبل الشراء") doWashStep(scan) end
+                            if hasDirtyMoneyGui(t) and State.AutoWashEnabled then doWashStep(scan) end
                             doBuyStep(scan)
                         end
                         local nw = tryHackAcrossAllAtms(scan)
                         if nw or shouldWashNow(getTextGuiElements()) then
-                            while State.AutoRun and shouldWashNow(getTextGuiElements()) do
-                                local w = doWashStep(scan)
-                                if w then break end
-                                if not hasDirtyMoneyGui(getTextGuiElements()) then break end
-                                rWait(0.7,0.9)
+                            local washStart2 = tick()
+                            while State.AutoRun and (tick() - washStart2) < 180 do
+                                if not shouldWashNow(getTextGuiElements()) then break end
+                                doWashStep(scan)
+                                rWait(0.5,0.7)
+                            end
+                            if State.AutoRun and (tick() - washStart2) >= 180 then
+                                log("انتهت مدة الغسل - إعادة تعيين")
+                                forceWashNow = false
+                                hackedAtmsCount = 0
                             end
                         else rWait(0.8,1.2) end
                     end
@@ -1272,15 +1388,15 @@ function loadEnhancedScript()
 end
 
 -- ==========================================
--- النسخة المخففة (Light) - مطابقة Delta للسرقة والانتقال
+-- النسخة المخففة (Light)
 -- ==========================================
 function loadLightScript()
+    local toggleLagReduction = createLagReduction(Workspace, 120)
     local State = {
-        AutoRun = false, AutoWashEnabled = true, WashEveryAtms = 1,
+        AutoRun = false, AutoWashEnabled = true, WashEveryAtms = 3,
         WaitAtShopSeconds = 2.5, WashStaySeconds = 4, MaxWashWaitSeconds = 60,
         TamperCooldownSeconds = 45, ScanCacheSeconds = 8, DifficultyChoice = "خبير", DebugPrint = false,
     }
-    -- ✅ متغيرات Delta المطلوبة
     local isHacking, isWashing = false, false
     local lastHackSeen, HACK_STICKY_TIME = 0, 1.5
     local currentHackAtm = nil
@@ -1320,7 +1436,7 @@ function loadLightScript()
     local lastClickedTimes, tamperedAtms = {}, {}
     local lastScanClock = 0
     local cachedScanData = {shopParts={}, atmParts={}, washParts={}}
-    local lastScanSummary, userHidden = "", false
+    local userHidden = false
 
     startNameHideLoop(function() return userHidden end)
 
@@ -1494,7 +1610,6 @@ function loadLightScript()
         end
     end
 
-    -- ✅ Heartbeat لتثبيت اللاعب أثناء الاختراق (مثل Delta)
     RunService.Heartbeat:Connect(function()
         if not isHacking or not currentHackAtm or not currentHackAtm.Parent or not State.AutoRun then return end
         local root, hum = getRoot()
@@ -1507,7 +1622,6 @@ function loadLightScript()
         if hum then hum.WalkSpeed = 0 hum.JumpPower = 0 end
     end)
 
-    -- ✅ triggerButtonSafe كامل مثل Delta (getconnections + firesignal + VirtualInputManager)
     local function triggerButtonSafe(guiObj)
         if not guiObj or not isVisibleInHierarchy(guiObj) then return false end
         local btn = guiObj
@@ -1576,7 +1690,7 @@ function loadLightScript()
         for _, it in ipairs(f) do
             if lookup[it.code] and isVisibleInHierarchy(it.obj) and isSafeScreenPoint(it.x, it.y) then
                 local last = lastClickedTimes[it.obj] or 0
-                if (now-last) > 0.1 then
+                if (now-last) > 0.01 then
                     lastClickedTimes[it.obj] = now
                     triggerButtonSafe(it.obj)
                     clicked = true
@@ -1592,7 +1706,6 @@ function loadLightScript()
             if not o or not o.Parent or not isVisibleInHierarchy(o) then lastClickedTimes[o] = nil end
         end
     end
-    -- ✅ handleAtmHackTick كامل مثل Delta (isHacking + HACK_STICKY_TIME)
     local function handleAtmHackTick()
         if not State.AutoRun then setAtmFreeze(false) isHacking = false return end
         local t = getTextGuiElements()
@@ -1621,7 +1734,6 @@ function loadLightScript()
         end
         return nil
     end
-    -- ✅ tpNearPart مثل Delta (يفحص isHacking/isWashing)
     local function tpNearPart(part, offset)
         if not State.AutoRun or not part or not part:IsA("BasePart") or not part.Parent then return false end
         if isAtmHackUiOpen() or isHacking or isWashing then setAtmFreeze(true) return false end
@@ -1718,7 +1830,7 @@ function loadLightScript()
         local gui = Instance.new("ScreenGui")
         gui.Name = "y3z_Hub" gui.ResetOnSpawn = false gui.Parent = pg
         local main = Instance.new("Frame")
-        main.Size = UDim2.new(0,236,0,144) main.Position = UDim2.new(0.03,0,0.25,0)
+        main.Size = UDim2.new(0,236,0,180) main.Position = UDim2.new(0.03,0,0.25,0)
         main.BackgroundColor3 = Color3.fromRGB(16,16,20) main.BorderSizePixel = 0
         main.Active = true main.Draggable = true main.Parent = gui
         Instance.new("UICorner", main).CornerRadius = UDim.new(0,10)
@@ -1818,10 +1930,27 @@ function loadLightScript()
             refreshWashButtons()
         end)
         closeBtn.MouseButton1Click:Connect(function() State.AutoRun = false setAtmFreeze(false) gui:Destroy() end)
+
+        -- ✅ زر تخفيف الآلاق (قوي - داخلياً 120%)
+        local lagBtn = Instance.new("TextButton", main)
+        lagBtn.Size = UDim2.new(1,-16,0,30) lagBtn.Position = UDim2.new(0,8,0,124)
+        lagBtn.BackgroundColor3 = Color3.fromRGB(120,60,180) lagBtn.Font = Enum.Font.GothamBold
+        lagBtn.Text = "تخفيف آلاق" lagBtn.TextColor3 = Color3.fromRGB(255,255,255) lagBtn.TextSize = 12
+        Instance.new("UICorner", lagBtn).CornerRadius = UDim.new(0,7)
+        lagBtn.MouseButton1Click:Connect(function()
+            local active = toggleLagReduction()
+            if active then
+                lagBtn.BackgroundColor3 = Color3.fromRGB(32,130,72)
+                lagBtn.Text = "تخفيف آلاق ✓"
+            else
+                lagBtn.BackgroundColor3 = Color3.fromRGB(120,60,180)
+                lagBtn.Text = "تخفيف آلاق"
+            end
+        end)
     end
     createY3zGui()
     task.spawn(function()
-        while true do if State.AutoRun then pcall(handleAtmHackTick) end rWait(0.08,0.15) end
+        while true do if State.AutoRun then pcall(handleAtmHackTick) end rWait(0.02,0.05) end
     end)
 
     local function doBuyStep(scanData)
@@ -1851,78 +1980,63 @@ function loadLightScript()
         setAtmFreeze(false)
         local wash = scanData.washParts[1]
         if not wash or not wash.Parent then log("ما فيه مغسلة") return false end
-        local pre = getTextGuiElements()
-        local moneyBefore = getCurrentMoneyBalance(pre)
-        local hadDirty = hasDirtyMoneyGui(pre)
         log("الانتقال للمغسلة...")
         tpNearPart(wash, Vector3.new(0,3,3.2))
         isWashing = true
         local r,h = getRoot()
         if r then r.Anchored = true r.AssemblyLinearVelocity = Vector3.zero end
         if h then h.WalkSpeed = 0 end
-        local elapsed, done = 0, false
-        
-        local WashTextKeywords = {"غسيل الأموال", "غسيل اموال", "غسل الأموال", "غسل الاموال", "غسيل"}
+        local elapsed, noDirtyCount, fullyWashed = 0, 0, false
         
         while elapsed < State.MaxWashWaitSeconds do
             if not State.AutoRun or isAtmHackUiOpen() then break end
             if r then r.Anchored = true end
             
-            -- الضغط باستمرار على زر التفاعل
             pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
             interactNear(wash)
-            rWait(0.7,0.9) elapsed += 0.8
+            rWait(0.35, 0.55)
+            elapsed += 0.5
             pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
             
             local it = getTextGuiElements()
-            if hasNoDirtyMoneyWarning(it) then
-                clearTamperedList() hackedAtmsCount = 0 forceWashNow = false
-                if r then r.Anchored = false end
-                if h then h.WalkSpeed = 16 end
-                isWashing = false
-                return false
-            end
+            local noDirty = not hasDirtyMoneyGui(it)
+            local noDirtyWarn = hasNoDirtyMoneyWarning(it)
             
-            local moneyNow = getCurrentMoneyBalance(it)
-            local moneyAdded = moneyNow > moneyBefore
-            local noDirtyNow = not hasDirtyMoneyGui(it)
-            local washSuccessMsg = hasWashSuccessGui(it)
-
-            -- التحقق من وجود البرومبت أو النص على الشاشة
-            local isPromptActive = false
-            for _, d in ipairs(wash:GetDescendants()) do
-                if d:IsA("ProximityPrompt") and d.Enabled then isPromptActive = true break end
-            end
-            if not isPromptActive and wash.Parent then
-                for _, d in ipairs(wash.Parent:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and d.Enabled then isPromptActive = true break end
+            if noDirty or noDirtyWarn then
+                noDirtyCount += 1
+                if noDirtyCount >= 2 then
+                    fullyWashed = true
+                    log("✓ تم غسل كل الأموال")
+                    break
                 end
+            else
+                noDirtyCount = 0
             end
-            
-            local isWashUiVisible = hasKeywordInItems(it, WashTextKeywords)
-            
-            -- لا ينتهي الغسل إلا إذا اختفى الزر (البرومبت) والنص وتمت إضافة الفلوس
-            if elapsed >= State.WashStaySeconds and not isPromptActive and not isWashUiVisible then
-                if moneyAdded or (hadDirty and noDirtyNow and washSuccessMsg) then
-                    done = true 
-                    break 
-                end
-            end
+            rWait(0.35, 0.55)
+            elapsed += 0.5
         end
+        
         if r then r.Anchored = false end
         if h then h.WalkSpeed = 16 end
         isWashing = false
-        if done then clearTamperedList() hackedAtmsCount = 0 forceWashNow = false return true end
-        return false
+        
+        if fullyWashed then
+            clearTamperedList()
+            hackedAtmsCount = 0
+            forceWashNow = false
+            return true
+        else
+            log("لم يكتمل الغسل خلال الوقت المحدد")
+            return false
+        end
     end
     local function shouldWashNow(t)
         if forceWashNow then return true end
         if not State.AutoWashEnabled then return false end
-        if hasDirtyMoneyGui(t) then return true end
         if hackedAtmsCount >= clampWashInterval(State.WashEveryAtms) then return true end
         return false
     end
-    -- ✅ tryHackAcrossAllAtms مطابق Delta (خلط عشوائي + لوب 15s + لوب 30s)
+    -- ✅ ضغط فوري على أزرار الاختراق
     local function tryHackAcrossAllAtms(scanData)
         if isAtmHackUiOpen() or isHacking or isWashing then setAtmFreeze(true) return false end
         local t = getTextGuiElements()
@@ -1952,37 +2066,40 @@ function loadLightScript()
                     if hasNeedToolWarning(it) then
                         toolReadyFlag = false
                         log("تحتاج أداة -> شراء")
-                        doBuyStep(scanData) equipRobberyTool() rWait(1,1.5)
+                        doBuyStep(scanData) equipRobberyTool() rWait(0.5,0.8)
                         start = tick()
                     elseif isAtmTamperedGui(it) or isAtmRobbedGui(it) then
                         log("تم العبث -> تخطي") markAtmTampered(atm) break
-                    elseif hasDirtyMoneyGui(it) then
-                        log("أموال قذرة -> غسيل") return true
                     elseif hasApproachAtmWarning(it) then
                         log("اقترب من الصرافة -> إعادة اقتراب")
                         tpNearPart(atm, Vector3.new(0,3,2.5))
-                        interactNear(atm) rWait(0.4,0.6)
-                    else interactNear(atm) rWait(0.5,0.7) end
+                        interactNear(atm) rWait(0.15,0.25)
+                    else interactNear(atm) rWait(0.15,0.25) end
                 end
                 if uiOpened then
                     log("فتحت الصرافة -> اختراق")
                     isHacking = true currentHackAtm = atm lastHackSeen = tick() setAtmFreeze(true)
-                    local st = tick() local tD = false local cT = 0
+                    pcall(handleAtmHackTick)
+                    local st = tick() local tD = false local closedSince = nil
                     while isHacking and (tick()-st) < 30 do
+                        pcall(handleAtmHackTick)
                         local live = getTextGuiElements()
                         local open = isAtmHackUiOpen(live)
-                        if not open then cT += 0.2 if cT >= 1.5 then break end
+                        if not open then
+                            if not closedSince then closedSince = tick() end
+                            if (tick() - closedSince) >= 1.5 then break end
                         else
-                            cT = 0 lastHackSeen = tick()
+                            closedSince = nil
+                            lastHackSeen = tick()
                             if hasNeedToolWarning(live) then toolReadyFlag = false end
                             if isAtmTamperedGui(live) or isAtmRobbedGui(live) then markAtmTampered(atm) tD = true break end
                         end
                         local r = getRoot()
                         if r and currentHackAtm then r.CFrame = currentHackAtm.CFrame + Vector3.new(0,3,2.5) r.Anchored = true end
-                        rWait(0.2,0.25)
+                        rWait(0.03, 0.06)
                     end
                     isHacking = false currentHackAtm = nil setAtmFreeze(false)
-                    if not tD then hackedAtmsCount += 1 log("تم الاختراق!") end
+                    if not tD then hackedAtmsCount += 1 log("تم الاختراق! العدد: "..hackedAtmsCount.."/"..State.WashEveryAtms) end
                     if shouldWashNow(getTextGuiElements()) then return true end
                 else log("ما فتحت الواجهة -> تخطي") markAtmTampered(atm) end
             end
@@ -1991,7 +2108,6 @@ function loadLightScript()
         clearTamperedList()
         return false
     end
-    -- ✅ الحلقة الرئيسية مطابقة Delta
     task.spawn(function()
         while true do
             if State.AutoRun then
@@ -2000,32 +2116,42 @@ function loadLightScript()
                     local scan = scanWorldTargets(false)
                     local t = getTextGuiElements()
                     if shouldWashNow(t) then
-                        while State.AutoRun and shouldWashNow(getTextGuiElements()) do
-                            local w = doWashStep(scan)
-                            if w then break end
-                            if not hasDirtyMoneyGui(getTextGuiElements()) then break end
-                            rWait(0.7,0.9)
+                        local washStart = tick()
+                        while State.AutoRun and (tick() - washStart) < 180 do
+                            if not shouldWashNow(getTextGuiElements()) then break end
+                            doWashStep(scan)
+                            rWait(0.5,0.7)
+                        end
+                        if State.AutoRun and (tick() - washStart) >= 180 then
+                            log("انتهت مدة الغسل - إعادة تعيين")
+                            forceWashNow = false
+                            hackedAtmsCount = 0
                         end
                     elseif hasApproachAtmWarning(t) then
                         log("اقترب من الصرافة (رئيسي) -> التوجه للصرافات")
                         tryHackAcrossAllAtms(scan)
                     elseif hasNeedToolWarning(t) then
                         toolReadyFlag = false
-                        if hasDirtyMoneyGui(t) then log("غسيل قبل الشراء") doWashStep(scan) end
+                        if hasDirtyMoneyGui(t) and State.AutoWashEnabled then doWashStep(scan) end
                         doBuyStep(scan)
                         tryHackAcrossAllAtms(scan)
                     else
                         if not isToolReadyForAtms(t) then
-                            if hasDirtyMoneyGui(t) then log("غسيل قبل الشراء") doWashStep(scan) end
+                            if hasDirtyMoneyGui(t) and State.AutoWashEnabled then doWashStep(scan) end
                             doBuyStep(scan)
                         end
                         local nw = tryHackAcrossAllAtms(scan)
                         if nw or shouldWashNow(getTextGuiElements()) then
-                            while State.AutoRun and shouldWashNow(getTextGuiElements()) do
-                                local w = doWashStep(scan)
-                                if w then break end
-                                if not hasDirtyMoneyGui(getTextGuiElements()) then break end
-                                rWait(0.7,0.9)
+                            local washStart2 = tick()
+                            while State.AutoRun and (tick() - washStart2) < 180 do
+                                if not shouldWashNow(getTextGuiElements()) then break end
+                                doWashStep(scan)
+                                rWait(0.5,0.7)
+                            end
+                            if State.AutoRun and (tick() - washStart2) >= 180 then
+                                log("انتهت مدة الغسل - إعادة تعيين")
+                                forceWashNow = false
+                                hackedAtmsCount = 0
                             end
                         else rWait(0.8,1.2) end
                     end
